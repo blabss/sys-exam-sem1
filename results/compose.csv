@@ -1,0 +1,17 @@
+strategy,phase,http,checkout_ms,downstream_calls
+retry,normal,200,2.3,1
+retry,slow-1,504,317.3,2
+retry,slow-2,504,302.4,2
+retry,slow-3,504,302.6,2
+retry,slow-4,504,302.5,2
+retry,immediate-recovery,200,2.0,1
+retry,after-pause,200,1.9,1
+retry,normal-again,200,1.0,1
+protected,normal,200,2.3,1
+protected,slow-1,200,309.8,2
+protected,slow-2,200,1.0,0
+protected,slow-3,200,0.7,0
+protected,slow-4,200,0.5,0
+protected,immediate-recovery,200,0.5,0
+protected,after-pause,200,2.5,1
+protected,normal-again,200,1.1,1

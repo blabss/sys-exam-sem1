@@ -1,0 +1,18 @@
+services:
+  checkout:
+    build: ./src/CheckoutService
+    environment:
+      RecommendationUrl: http://recommendations:8080
+      Strategy: ${STRATEGY:-protected}
+    ports:
+      - "127.0.0.1:${CHECKOUT_PORT:-5101}:8080"
+  recommendations:
+    build: ./src/RecommendationService
+    environment:
+      DatabasePath: /data/recommendations.db
+    ports:
+      - "127.0.0.1:${RECOMMENDATION_PORT:-5102}:8080"
+    volumes:
+      - products:/data
+volumes:
+  products:
