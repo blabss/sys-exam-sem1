@@ -7,6 +7,9 @@ builder.Services.AddHttpClient("recommendations", client =>
 builder.Services.AddSingleton<RecommendationClient>();
 var app = builder.Build();
 
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 app.MapControllers();
 app.MapGet("/health", () => Results.Ok(new { service = "CheckoutService", status = "ok" }));
 app.Run();

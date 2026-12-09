@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="da">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Checkout under pres · System Integration</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: white; color: #222; font: 16px/1.5 system-ui, sans-serif }
+main { max-width: 920px; margin: auto; padding: 32px 20px }
+h1 { font-size: clamp(1.7rem, 4vw, 2.2rem); margin: 0 0 .4rem }
+h2, h3, p { margin: 0 0 .5rem }
+h2 { font-size: 1.3rem }
+h3 { font-size: 1.1rem }
+small, .sub, footer { color: #555 }
+section { margin-top: 24px; padding-top: 18px; border-top: 1px solid #ddd }
+.toolbar, .nav, .route { display: flex; align-items: center; gap: 8px }
+.toolbar { justify-content: space-between }
+.nav { flex-wrap: wrap; margin-top: 12px }
+button { font: inherit; color: inherit; background: white; border: 1px solid #aaa; padding: 4px 10px; border-radius: 3px; cursor: pointer }
+button:hover { background: #eee }
+button[aria-current=true] { color: white; background: #333 }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 3px }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px }
+.journey { margin: 16px 0 8px; position: relative; height: 85px }
+.track { position: absolute; top: 38px; left: 12%; right: 12%; border-top: 1px solid #aaa }
+.station { position: absolute; top: 0; transform: translateX(-50%); text-align: center; font-size: .82rem }
+.station b { display: block; font-size: 19px; line-height: 28px }
+.station span { display: block; margin-top: 18px }
+.dot { position: absolute; top: 33px; width: 11px; height: 11px; margin-left: -5.5px; background: #2456a4; border-radius: 50% }
+.caption { min-height: 3em; font-weight: 550 }
+.num { font-size: 1.5rem; font-variant-numeric: tabular-nums }
+.rows { display: grid; gap: 6px; margin-top: 16px }
+.row { display: grid; grid-template-columns: 9em 1fr 1fr; gap: 12px; align-items: center }
+.cols { font-weight: 600 }
+.bar { position: relative; padding: 2px 6px; font-variant-numeric: tabular-nums }
+.bar i { position: absolute; inset: 0 auto 0 0; background: #e2e2e2 }
+.bar span { position: relative }
+footer { margin-top: 16px; font-size: .9rem }
+a { color: inherit }
+[hidden] { display: none !important }
+@media (max-width: 640px) {
+  main { padding: 20px 14px }
+  .grid { grid-template-columns: 1fr; gap: 18px }
+  .row { grid-template-columns: 6.5em 1fr 1fr; gap: 6px; font-size: .875rem }
+}
+main { max-width: 700px }
+.controls { display:flex; flex-wrap:wrap; gap:16px; margin:24px 0 }
+.controls label { display:grid; gap:3px; font-size:.88rem }
+select { font:inherit; padding:5px }
+.journey { margin:30px 0 8px }
+#caption { margin-left:6px }
+details { margin-top:32px; border-top:1px solid #ddd; padding-top:12px }
+summary { cursor:pointer; margin-bottom:8px }
+</style>
+<main><h1>Checkout</h1>
+<p id="message" role="status">Indlæser målinger …</p>
+<div id="app" hidden>
+<div class="controls"><label>Situation <select id="phase"></select></label>
+<label>Strategi <select id="mode"><option value="protected">Med circuit breaker</option><option value="retry">Retry alene</option></select></label></div>
+<div class="journey" aria-hidden="true"><div class="track"></div>
+<div class="station" style="left:12%"><b>👤</b><span>Klient</span></div>
+<div class="station" style="left:50%"><b>▣</b><span>Checkout</span></div>
+<div class="station" style="left:88%"><b>▣</b><span>Anbefalinger</span></div>
+<i class="dot" id="dot" style="left:12%"></i></div>
+<button id="play">Vis kald</button> <span id="caption" role="status"></span>
+<details><summary>Målinger fra Docker-forsøget</summary><p id="summary"></p><div class="rows" id="chart"></div><footer><a href="compose.csv">Hent CSV</a></footer></details>
+</div></main>
+<script>
+const $=id=>document.getElementById(id);
+const phases=['normal','slow-1','slow-2','slow-3','slow-4','immediate-recovery','after-pause','normal-again'];
+const labels=['Normal drift','Langsom 1','Langsom 2','Langsom 3','Langsom 4','Forsinkelsen er væk','Efter pausen','Normal igen'];
+const modes=['retry','protected'], titles=['Retry alene','Retry + circuit breaker'];
+const fmt=x=>x.toLocaleString('da-DK',{minimumFractionDigits:1,maximumFractionDigits:1});
+let rows=[],index=0;
+const at=(mode,i)=>rows.find(r=>r.mode===mode && r.phase===phases[i]);
+// A timeout is observed by checkout, not a response from the slow service.
+function routeFor(r,i){
+ const path=[[12,50,'Klienten kalder checkout.']];
+ if(!r.calls) path.push([50,50,'Åben circuit breaker: intet kald videre.']);
+ for(let n=0;n<r.calls;n++){
+   path.push([50,88,n?'Checkout prøver igen.':i===6 && r.mode==='protected'?'Circuit breakeren tillader et prøvekald.':'Checkout henter produktforslag.']);
+   if(i>=1 && i<=4) path.push([88,88,'Intet svar inden timeout på 150 ms.']);
+   else path.push([88,50,'To produktforslag tilbage til checkout.']);
+ }
+ const result=r.http===504?'HTTP 504: timeout.':i>=1 && i<=5 && r.mode==='protected'?'HTTP 200: fallback uden produktforslag.':'HTTP 200: to produktforslag.';
+ path.push([50,12,result]);
+ return path;
+}
+let frame;
+function reset(){
+ cancelAnimationFrame(frame);
+ $('dot').style.left='12%'; $('caption').textContent='';
+}
+function play(){
+ reset();
+ const i=Number($('phase').value),r=at($('mode').value,i),path=routeFor(r,i);
+ const start=performance.now(), beat=650;
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ function tick(now){
+   const t=Math.max(0,(now-start)/beat), step=Math.min(Math.floor(t),path.length-1);
+   const [from,to,label]=path[step];
+   $('dot').style.left=(reduced?to:from+(to-from)*Math.min(1,(t-step)*1.3))+'%';
+   $('caption').textContent=label;
+   if(t<path.length)frame=requestAnimationFrame(tick);
+   else $('caption').textContent=label+' '+fmt(r.ms)+' ms · '+r.calls+' kald videre.';
+ }
+ tick(start);
+}
+async function init(){
+ const res=await fetch('compose.csv',{cache:'no-store'});if(!res.ok)throw Error();
+ const [header,...lines]=(await res.text()).trim().split(/\r?\n/);
+ if(header!=='strategy,phase,http,checkout_ms,downstream_calls')throw Error();
+ rows=lines.map(l=>{const [mode,phase,http,ms,calls]=l.split(',');return {mode,phase,http:+http,ms:+ms,calls:+calls}});
+ if(rows.length!==16||!modes.every(m=>phases.every((p,i)=>{const r=at(m,i);return r&&[r.http,r.ms,r.calls].every(Number.isFinite)})))throw Error();
+ for(const [i,name] of [[0,'Normal drift'],[1,'Første langsomme kald'],[2,'Næste langsomme kald'],[5,'Forsinkelsen er væk'],[6,'Efter pausen']]){
+   $('phase').add(new Option(name,i));
+ }
+ const total=m=>rows.filter(r=>r.mode===m&&r.phase.startsWith('slow')).reduce((n,r)=>n+r.calls,0);
+ $('summary').textContent='Fire langsomme checkouts gav '+total('retry')+' kald til anbefalingsservicen med retry alene og '+total('protected')+' med circuit breaker. Søjlerne bruger samme skala.';
+ const max=Math.max(...rows.map(r=>r.ms));$('chart').innerHTML='<div class="row cols"><span>Trin</span><span>Retry alene</span><span>Med breaker</span></div>'+labels.map((l,i)=>'<div class="row"><span>'+l+'</span>'+modes.map(m=>{const r=at(m,i);return '<div class="bar '+m+'"><i style="width:'+100*r.ms/max+'%"></i><span>'+fmt(r.ms)+' ms</span></div>'}).join('')+'</div>').join('');
+ $('play').onclick=play;$('phase').onchange=reset;$('mode').onchange=reset;
+ $('message').hidden=true;$('app').hidden=false;
+}
+init().catch(()=>{$('message').textContent='Kunne ikke læse compose.csv. Start siden med Docker Compose fra projektets README.'});
+</script></html>

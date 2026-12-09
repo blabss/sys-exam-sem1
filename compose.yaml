@@ -4,6 +4,8 @@ services:
     environment:
       RecommendationUrl: http://recommendations:8080
       Strategy: ${STRATEGY:-protected}
+    volumes:
+      - ./results/compose.csv:/app/wwwroot/compose.csv:ro
     ports:
       - "127.0.0.1:${CHECKOUT_PORT:-5101}:8080"
   recommendations:

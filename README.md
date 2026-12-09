@@ -55,3 +55,7 @@ curl -s http://localhost:5101/checkout
 - [RecommendationClient](src/CheckoutService/Core/RecommendationClient.cs) bruger Polly til at begrænse hvert forsøg til 150 ms og tillade ét retry. I beskyttet tilstand åbner en delt circuit breaker efter to fejlede forsøg. Efter to sekunder tillader den et prøvekald. Fallback giver en tom liste med `usedFallback: true`.
 - [CheckoutController](src/CheckoutService/Controllers/CheckoutController.cs) returnerer en forhåndsvisning eller HTTP 504, hvis retry alene ender i timeout.
 - [RecommendationsController](src/RecommendationService/Controllers/RecommendationsController.cs) tæller modtagne kald, også når klienten opgiver. I langsom tilstand venter hvert kald op til 600 ms. Demo-ruterne er kun beregnet til lokale forsøg.
+
+## Vis forsøget til eksamen
+
+Start Docker Compose som beskrevet ovenfor, og åbn [Checkout under pres](http://localhost:5101/). Vælg situation og strategi, og tryk **Vis kald**. Kuglen viser én rejse ad gangen ud fra de gemte Docker-målinger. Fold målingerne ud for at sammenligne begge strategier.
